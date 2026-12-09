@@ -1,126 +1,199 @@
-# Lenovo Tab 3 8 Plus (`TB-8703`) — LineageOS 17.1 (Android 10) Bug Fixes
+# Lenovo Tab 3 8 Plus (`TB-8703`) — LineageOS 17.1 (Android 10) Bug Fixes & Optimizations
 
-Tổng hợp các lỗi thực tế gặp phải khi cài **LineageOS 17.1 (Android 10)** trên máy tính bảng **Lenovo Tab 3 8 Plus (`TB-8703N / X / R / F`, chip Snapdragon 625 `msm8953`)** kèm hướng dẫn và script ADB khắc phục đã test chạy ổn định.
+A collection of real-world bug fixes, battery/RAM/storage optimizations, and tested ADB scripts for **Lenovo Tab 3 8 Plus (`TB-8703N / X / R / F`, Snapdragon 625 `msm8953`)** running **LineageOS 17.1 (Android 10)**.
 
-> Tham khảo bài ROM XDA cho TB-8703 (bản Android 13 / LineageOS 20.0): [XDA Forums #4674665](https://xdaforums.com/t/rom-unofficial-treble-13-tb8703n-x-r-lineageos-20-0-for-lenovo-tab-3-8-plus.4674665/)
-
----
-
-## Mục lục
-1. [Lỗi #1: Video Facebook / FB Lite / Instagram đứng hình ở ảnh thumbnail](#lỗi-1-video-facebook--fb-lite--instagram-đứng-hình-ở-ảnh-thumbnail)
-2. [Lỗi #2: Màn hình khóa bị mất 1 góc số PIN rồi tối đen phải khởi động lại](#lỗi-2-màn-hình-khóa-bị-mất-1-góc-số-pin-rồi-tối-đen-phải-khởi-động-lại)
-3. [Tùy biến thêm: Nhập đúng mã PIN tự mở khóa (Quick Unlock)](#tùy-biến-thêm-nhập-đúng-mã-pin-tự-mở-khóa-quick-unlock)
-4. [Sử dụng nhanh bằng Script ADB](#sử-dụng-nhanh-bằng-script-adb)
-5. [Lưu ý sau khi sửa lỗi](#lưu-ý-sau-khi-sửa-lỗi)
+> Reference XDA thread for TB-8703 (Android 13 / LineageOS 20.0): [XDA Forums #4674665](https://xdaforums.com/t/rom-unofficial-treble-13-tb8703n-x-r-lineageos-20-0-for-lenovo-tab-3-8-plus.4674665/)
 
 ---
 
-## Lỗi #1: Video Facebook / FB Lite / Instagram đứng hình ở ảnh thumbnail
+## Table of Contents
+1. [Fix #1: Facebook / FB Lite / Instagram Video Freeze on Thumbnail](#fix-1-facebook--fb-lite--instagram-video-freeze-on-thumbnail)
+2. [Optimization #1: Idle Battery Drain & Deep Sleep](#optimization-1-idle-battery-drain--deep-sleep)
+3. [Optimization #2: Random Wi-Fi Disconnects on Dual-Band (Band Steering) Routers](#optimization-2-random-wi-fi-disconnects-on-dual-band-band-steering-routers)
+4. [Optimization #3: Safe System Debloat (RAM & Background Services)](#optimization-3-safe-system-debloat-ram--background-services)
+5. [Optimization #4: Storage Cleanup & ART App Compilation](#optimization-4-storage-cleanup--art-app-compilation)
+6. [Quick Usage with ADB Scripts](#quick-usage-with-adb-scripts)
+7. [Post-Fix Notes](#post-fix-notes)
 
-### Triệu chứng
-* Khi bấm Play video trên **Facebook**, **Facebook Lite**, hoặc **Instagram**, video chỉ đứng im ở ảnh đại diện (thumbnail), không chạy.
-* Các ứng dụng khác như **YouTube**, **TikTok** vẫn phát video hoàn toàn bình thường.
+---
 
-### Nguyên nhân
-* Các ứng dụng của Meta dùng chung bộ phát video **HeroPlayer (ExoPlayer)** và gọi trực tiếp **MediaCodec** hệ thống.
-* Trên Android 10 (LineageOS 17.1), Android bật **Codec 2.0 (`c2.android.*`, gồm cả AV1)** song song với **OMX** từ vendor cũ của `TB-8703`, dẫn đến xung đột và treo bộ giải mã ngay khung hình đầu tiên.
-* YouTube và TikTok dùng bộ giải mã phần mềm tích hợp sẵn trong app nên không gặp lỗi này.
+## Fix #1: Facebook / FB Lite / Instagram Video Freeze on Thumbnail
 
-### Cách khắc phục (Đã xác nhận hoạt động 100%)
+### Symptoms
+* Pressing Play on videos in **Facebook**, **Facebook Lite**, or **Instagram** causes the video to freeze permanently on the first frame / thumbnail.
+* Other apps such as **YouTube** and **TikTok** still play videos normally.
 
-#### Bước 1: Bật ADB có quyền Root trên máy tính bảng
-1. Vào **Cài đặt → Giới thiệu về máy tính bảng** → bấm 7 lần vào **Số bản dựng (Build number)**.
-2. Vào **Hệ thống → Tùy chọn nhà phát triển (Developer options)** → bật:
-   * **Gỡ lỗi USB (USB debugging)**
-   * **Gỡ lỗi có quyền root (Rooted debugging)**
-3. Kết nối tablet với máy tính qua cáp USB và chấp nhận thông báo *Cho phép gỡ lỗi USB*.
+### Root Cause
+* Meta apps share the **HeroPlayer (ExoPlayer)** engine and call the system **MediaCodec** directly.
+* On Android 10 (LineageOS 17.1), Android enables **Codec 2.0 (`c2.android.*`, including AV1)** alongside legacy **OMX** vendor blobs on `TB-8703`, causing the decoder to deadlock on the first frame.
+* YouTube and TikTok bundle their own software decoders, so they are unaffected.
 
-#### Bước 2: Test nhanh (tạm thời, khởi động lại máy sẽ về như cũ)
-Chạy từng dòng trên CMD / PowerShell:
-```powershell
+### Solution (100% Verified)
+
+#### Step 1: Enable Rooted ADB Debugging on the Tablet
+1. Go to **Settings → About tablet** → tap **Build number** 7 times.
+2. Go to **System → Developer options** → enable:
+   * **USB debugging**
+   * **Rooted debugging**
+3. Connect the tablet to your PC via USB and accept the *Allow USB debugging* prompt.
+
+#### Step 2: Quick Temporary Test (Resets on Reboot)
+Run the following commands in CMD / PowerShell / Terminal:
+```bash
 adb devices
 adb root
 adb shell setprop debug.stagefright.ccodec 0
 adb shell "pkill -f media; am force-stop com.facebook.katana; am force-stop com.facebook.lite; am force-stop com.instagram.android"
 ```
-Mở lại Facebook / Instagram để kiểm tra video.
+Reopen Facebook / Instagram to verify video playback.
 
-*(Trường hợp một số bản build khác vẫn đứng hình sau khi tắt Codec 2.0, có thể thử hướng ngược lại — đẩy OMX phần cứng xuống ưu tiên thấp: `adb shell setprop debug.stagefright.ccodec 4` và `adb shell setprop debug.stagefright.omx_default_rank 1000`).*
+*(If another build still freezes with Codec 2.0 disabled, try lowering hardware OMX priority instead: `adb shell setprop debug.stagefright.ccodec 4` and `adb shell setprop debug.stagefright.omx_default_rank 1000`.)*
 
-#### Bước 3: Lưu vĩnh viễn vào `/system/build.prop`
-Chạy lần lượt từng dòng:
-```powershell
+#### Step 3: Make It Permanent in `/system/build.prop`
+```bash
 adb root
 adb remount
 adb shell "grep -rn stagefright.ccodec /system/build.prop /vendor/build.prop 2>/dev/null"
 ```
-Nếu lệnh `grep` không trả về dòng cấu hình nào đang tồn tại, tiếp tục chạy:
-```powershell
+If `grep` returns no existing entry, back up `build.prop` and append the property:
+```bash
 adb pull /system/build.prop build.prop.bak
 adb shell "printf '\ndebug.stagefright.ccodec=0\n' >> /system/build.prop"
 adb shell "tail -n 5 /system/build.prop"
 adb reboot
 ```
 
-#### Bước 4: Kiểm tra lại sau khi khởi động lại
-```powershell
+#### Step 4: Verify After Reboot
+```bash
 adb shell getprop debug.stagefright.ccodec
 ```
-Kết quả trả về `0` là thành công.
+Expected output: `0`.
 
 ---
 
-## Lỗi #2: Màn hình khóa bị mất 1 góc số PIN rồi tối đen phải khởi động lại
+## Optimization #1: Idle Battery Drain & Deep Sleep
 
-### Triệu chứng
-* Khi khóa màn hình xong, bấm nút nguồn mở lại màn hình khóa để nhập mã PIN thì bị **mất 1 góc bàn phím số**, sau đó **màn hình tối đen và đơ cứng**, phải giữ nút nguồn để khởi động lại máy.
+On the LTE variant (`TB-8703X`), idle battery drain is commonly caused by:
+1. **LTE modem continuously scanning for signal** when no SIM card is inserted (can stay active for 20+ hours).
+2. **Wi-Fi background scanning & multicast wakeups** (`qcom_rx_wakelock`).
+3. **Default Doze delay** (takes 30–60 minutes after screen-off before entering Deep Doze).
+4. **MicroG Cloud Messaging (`mcs`)** keeping a persistent background connection (if using YouTube ReVanced / Morphe).
 
-### Nguyên nhân
-* Xung đột giữa **SystemUI / Hardware Composer (HWC)** của bản port Android 10 với tính năng **xoay màn hình khóa**, **LiveDisplay**, hoặc **Ambient Display** khi máy tỉnh dậy từ chế độ ngủ sâu (deep sleep).
+### Solution (Verified: ~98.6% Deep Sleep)
 
-### Cách khắc phục
-Thực hiện đủ 3 cài đặt sau trên máy tính bảng:
+#### 1. Keep Wi-Fi Enabled in Airplane Mode (for Wi-Fi-only / No-SIM Usage)
+Configure Airplane Mode so it disables the cellular modem without turning off Wi-Fi:
+```bash
+adb shell settings put global airplane_mode_radios "cell,bluetooth,nfc,wimax"
+```
+Then turn on **Airplane Mode** on the tablet and toggle **Wi-Fi** back on when needed.
 
-1. **Tắt Xoay màn hình khóa:**
-   * **Cài đặt → Hiển thị (Display) → Cài đặt xoay màn hình (Rotation settings)** → tắt **Xoay màn hình khóa (Rotate lock screen)**.
-2. **Tắt LiveDisplay & Màn hình xung quanh (Ambient Display):**
-   * **Cài đặt → Hiển thị → LiveDisplay** → chuyển *Chế độ hiển thị* sang **Tắt (Off)**.
-   * **Cài đặt → Hiển thị → Màn hình khóa (Lock screen display)** → tắt **Màn hình xung quanh (Ambient display)** và **Đánh thức khi có thông báo mới**.
-3. **Đưa Kích thước hiển thị về mặc định:**
-   * **Cài đặt → Hiển thị → Kích thước hiển thị (Display size)** → chọn **Mặc định (Default)**.
+#### 2. Disable Background Scanning & Tune Faster Deep Doze
+Triggers Light Doze after 1 minute and Deep Doze after ~5–10 minutes of screen-off:
+```bash
+adb shell settings put global wifi_scan_always_enabled 0
+adb shell settings put global ble_scan_always_enabled 0
+adb shell settings put global wifi_wakeup_enabled 0
+adb shell settings put global device_idle_constants "light_after_inactive_to=60000,light_pre_idle_to=60000,light_idle_to=180000,inactive_to=300000,sensing_to=0,locating_to=0,motion_inactive_to=0,idle_after_inactive_to=300000"
+```
+*(To restore default Doze timing: `adb shell settings delete global device_idle_constants`.)*
 
-> Nếu vẫn còn hiện tượng lỗi dựng hình lớp phủ, thử bật **Tắt lớp phủ phần cứng (Disable HW overlays)** trong *Tùy chọn nhà phát triển* để kiểm chứng lỗi HWC, hoặc chuyển sang khóa bằng **Hình vẽ (Pattern)** / nâng cấp lên bản **LineageOS 20.0 (Android 13)**.
-
----
-
-## Tùy biến thêm: Nhập đúng mã PIN tự mở khóa (Quick Unlock)
-
-Trên **LineageOS 17.1 (Android 10)**, tính năng *Quick Unlock* (nhập đúng PIN tự mở không cần bấm ✓) đã bị gỡ bỏ ở bản gốc. Có 2 hướng giải quyết:
-
-* **Hướng 1 (Đầy đủ tính năng — cần Root):**
-  1. Cài **Magisk** và bật **Zygisk** trong cài đặt Magisk.
-  2. Cài module **LSPosed (Zygisk)** qua Magisk → khởi động lại.
-  3. Cài APK **GravityBox [Q]** (bản dành cho Android 10).
-  4. Bật **GravityBox [Q]** trong LSPosed Manager (tick *System Framework* và *System UI*) → khởi động lại.
-  5. Mở **GravityBox → Lockscreen tweaks → bật Quick unlock**.
-* **Hướng 2 (Không cần Root):**
-  * Chuyển kiểu khóa màn hình sang **Hình vẽ (Pattern)** để mở khóa ngay mà không cần bấm xác nhận.
+#### 3. Recommended On-Device Tweaks
+* **Location:** Turn off **Location** (and Wi-Fi / Bluetooth scanning under Location settings) when unused.
+* **MicroG (if installed):** Open **MicroG Settings** → turn off **Cloud Messaging** (prevents `mcs` / `SystemJobService` background wakeups; YouTube playback & login continue working normally).
+* **Overnight standby:** Turn off Wi-Fi when leaving the tablet idle overnight to eliminate router multicast wakeups (`qcom_rx_wakelock`).
 
 ---
 
-## Sử dụng nhanh bằng Script ADB
+## Optimization #2: Random Wi-Fi Disconnects on Dual-Band (Band Steering) Routers
 
-Thư mục [`scripts/`](./scripts/) chứa sẵn các script hỗ trợ chạy nhanh qua ADB (yêu cầu máy tính đã cài `adb` trong `PATH` và tablet đã bật **USB debugging** + **Rooted debugging**):
+### Symptoms
+* Wi-Fi randomly disconnects every few minutes (`DEAUTH_LEAVING` / `ERROR_AUTH_FAILURE_TIMEOUT` / `ASSOCIATION_REJECTION`) even with strong signal bars, especially on ISP routers that merge **2.4GHz and 5GHz** under a single SSID (Auto Band Steering).
 
-| Script | Hệ điều hành | Chức năng |
+### Root Cause
+* Android's network selector gives a score bonus to 5GHz and repeatedly attempts to roam from 2.4GHz to 5GHz. The legacy `wcnss` Wi-Fi driver (kernel `3.18`) on `TB-8703` often fails 5GHz handoff on band-steered routers, causing repeated disconnects and 5–50 second reconnect loops.
+
+### Solution: Lock Your Saved Network to Its 2.4GHz BSSID
+If you cannot split 2.4GHz and 5GHz into separate SSIDs on your router, lock the saved network in `/data/misc/wifi/WifiConfigStore.xml` to your router's **2.4GHz BSSID** (only affects that specific network; other Wi-Fi networks still work normally on both bands):
+
+1. Find the **2.4GHz BSSID** (MAC address, `Frequency: 24xx MHz`) while connected to your Wi-Fi:
+   ```bash
+   adb shell "dumpsys wifi | grep -m 1 'mWifiInfo SSID:'"
+   ```
+2. Disable Wi-Fi, back up `WifiConfigStore.xml`, and set the 2.4GHz BSSID (replace `<YOUR_2.4GHZ_BSSID>` with the actual MAC address, e.g. `aa:bb:cc:dd:ee:ff`):
+   ```bash
+   adb root
+   adb shell svc wifi disable
+   adb shell cp /data/misc/wifi/WifiConfigStore.xml /data/misc/wifi/WifiConfigStore.xml.bak
+   adb shell "sed -i 's|<null name=\"BSSID\" />|<string name=\"BSSID\"><YOUR_2.4GHZ_BSSID></string>|' /data/misc/wifi/WifiConfigStore.xml"
+   adb shell chown system:system /data/misc/wifi/WifiConfigStore.xml
+   adb shell chmod 600 /data/misc/wifi/WifiConfigStore.xml
+   adb shell restorecon /data/misc/wifi/WifiConfigStore.xml
+   adb reboot
+   ```
+3. After reboot, turn Wi-Fi back on and verify the lock is active:
+   ```bash
+   adb shell "dumpsys wifi | grep -E 'mWifiInfo SSID:|ID: 0 SSID:' | head -n 5"
+   ```
+   *(To undo later or if you replace your router, simply **Forget** the Wi-Fi network on the tablet and reconnect.)*
+
+---
+
+## Optimization #3: Safe System Debloat (RAM & Background Services)
+
+The `TB-8703` has 3 GB RAM (~2.85 GB usable). Disabling unused one-time setup, feedback, and unofficial-OTA packages frees background RAM and reduces wakeups while keeping core apps (Music/Eleven, AudioFX, Recorder, Camera, Play Store, etc.) untouched:
+
+```bash
+for pkg in \
+  com.google.android.setupwizard \
+  org.lineageos.setupwizard \
+  com.google.android.partnersetup \
+  com.google.android.onetimeinitializer \
+  com.google.android.apps.restore \
+  com.google.android.feedback \
+  com.google.android.configupdater \
+  org.lineageos.updater \
+  com.android.stk; do
+  adb shell pm disable-user --user 0 "$pkg"
+done
+```
+All changes persist across reboots and are 100% reversible using:
+```bash
+adb shell pm enable <package_name>
+```
+
+---
+
+## Optimization #4: Storage Cleanup & ART App Compilation
+
+On the 16 GB model (~11 GB `/data`), trimming system caches and recompiling apps with `speed-profile` reclaims significant free space (often **1–2 GB** without touching logins or user data) and improves app launch speed and UI smoothness:
+
+```bash
+# Trim all app & system caches (safe, preserves logins & data)
+adb shell pm trim-caches 999999999999
+
+# Compile installed packages with ART speed-profile (run with battery > 20%, takes ~3-5 mins)
+adb shell cmd package compile -m speed-profile -a
+```
+
+---
+
+## Quick Usage with ADB Scripts
+
+The [`scripts/`](./scripts/) folder contains ready-to-run ADB scripts (requires `adb` in `PATH`, with **USB debugging** enabled; **Rooted debugging** required for `build.prop` scripts):
+
+| Script | OS | Purpose |
 | --- | --- | --- |
-| [`scripts/fix-meta-video-test.bat`](./scripts/fix-meta-video-test.bat) | Windows | Test tạm thời `debug.stagefright.ccodec=0` (mất khi reboot) |
-| [`scripts/fix-meta-video-permanent.bat`](./scripts/fix-meta-video-permanent.bat) | Windows | Backup `build.prop`, ghi vĩnh viễn `debug.stagefright.ccodec=0` và reboot |
-| [`scripts/restore-build-prop.bat`](./scripts/restore-build-prop.bat) | Windows | Khôi phục `/system/build.prop` từ file `build.prop.bak` |
-| [`scripts/fix-meta-video-permanent.sh`](./scripts/fix-meta-video-permanent.sh) | Linux / macOS | Backup `build.prop`, ghi vĩnh viễn `debug.stagefright.ccodec=0` và reboot |
+| [`scripts/fix-meta-video-test.bat`](./scripts/fix-meta-video-test.bat) | Windows | Temporarily test `debug.stagefright.ccodec=0` (resets on reboot) |
+| [`scripts/fix-meta-video-permanent.bat`](./scripts/fix-meta-video-permanent.bat) | Windows | Back up `build.prop`, permanently set `debug.stagefright.ccodec=0`, and reboot |
+| [`scripts/restore-build-prop.bat`](./scripts/restore-build-prop.bat) | Windows | Restore `/system/build.prop` from `build.prop.bak` |
+| [`scripts/fix-meta-video-permanent.sh`](./scripts/fix-meta-video-permanent.sh) | Linux / macOS | Back up `build.prop`, permanently set `debug.stagefright.ccodec=0`, and reboot |
+| [`scripts/optimize-tb8703.bat`](./scripts/optimize-tb8703.bat) | Windows | Apply safe debloat, Airplane Mode Wi-Fi, Faster Deep Doze, cache trim & ART compile |
+| [`scripts/optimize-tb8703.sh`](./scripts/optimize-tb8703.sh) | Linux / macOS | Apply safe debloat, Airplane Mode Wi-Fi, Faster Deep Doze, cache trim & ART compile |
 
 ---
 
-## Lưu ý sau khi sửa lỗi
-* Sau khi hoàn tất, nên tắt **Gỡ lỗi có quyền root (Rooted debugging)** trong *Tùy chọn nhà phát triển* để tăng bảo mật.
-* Nếu sau này flash cập nhật lại ROM Android 10, file `/system/build.prop` sẽ bị ghi đè — chỉ cần chạy lại script hoặc thêm lại `debug.stagefright.ccodec=0`.
+## Post-Fix Notes
+* After finishing, disable **Rooted debugging** in *Developer options* for better security.
+* If you dirty-flash an updated Android 10 ROM later, `/system/build.prop` will be overwritten — simply re-run the Meta video script to re-apply `debug.stagefright.ccodec=0`.
+* Settings applied via `pm disable-user` and `settings put global` persist across reboots until manually reverted or factory reset.
