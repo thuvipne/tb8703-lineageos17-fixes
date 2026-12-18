@@ -108,15 +108,38 @@ adb shell settings put global device_idle_constants "light_after_inactive_to=600
 ## Optimization #2: Random Wi-Fi Disconnects on Dual-Band (Band Steering) Routers
 
 ### Symptoms
-* Wi-Fi randomly disconnects every few minutes (`DEAUTH_LEAVING` / `ERROR_AUTH_FAILURE_TIMEOUT` / `ASSOCIATION_REJECTION`) even with strong signal bars, especially on ISP routers that merge **2.4GHz and 5GHz** under a single SSID (Auto Band Steering).
+* Wi-Fi randomly disconnects every few minutes (`DEAUTH_LEAVING` / `reason=15` / `ERROR_AUTH_FAILURE_TIMEOUT` / `ASSOCIATION_REJECTION`) even with strong signal bars, especially on ISP or mesh routers that merge **2.4GHz and 5GHz** under a single SSID (Auto Band Steering / 802.11v WNM).
 
 ### Root Cause
-* Android's network selector gives a score bonus to 5GHz and repeatedly attempts to roam from 2.4GHz to 5GHz. The legacy `wcnss` Wi-Fi driver (kernel `3.18`) on `TB-8703` often fails 5GHz handoff on band-steered routers, causing repeated disconnects and 5–50 second reconnect loops.
+* When the router sends a band-steering / roaming frame (`WNM: Preferred List Available`) or Android scores 5GHz higher, the legacy `wcnss` Wi-Fi driver (kernel `3.18`) on `TB-8703` attempts to switch to 5GHz and gets stuck in the WPA 4-way handshake (`WPA: No SSID info found (msg 1 of 4)`), causing repeated disconnects (`reason=15`).
+* Qualcomm's default Wi-Fi power-saving modes (`gEnableBmps=1`, `gEnableImps=1`) in `WCNSS_qcom_cfg.ini` can also drop handshake packets on older kernels.
 
-### Solution: Lock Your Saved Network to Its 2.4GHz BSSID
-If you cannot split 2.4GHz and 5GHz into separate SSIDs on your router, lock the saved network in `/data/misc/wifi/WifiConfigStore.xml` to your router's **2.4GHz BSSID** (only affects that specific network; other Wi-Fi networks still work normally on both bands):
+### Solution A (Recommended — Permanent Driver Fix): Lock Wi-Fi to 2.4GHz & Disable BMPS/IMPS
+Patch `/system/vendor/firmware/wlan/prima/WCNSS_qcom_cfg.ini` so the Wi-Fi chip only scans and connects on **2.4GHz** (`BandCapability=1`) and disables aggressive Wi-Fi sleep (`gEnableBmps=0`, `gEnableImps=0`). This stops 5GHz handoff failures across **all** Wi-Fi networks:
 
-1. Find the **2.4GHz BSSID** (MAC address, `Frequency: 24xx MHz`) while connected to your Wi-Fi:
+1. Back up the original config and remount `/vendor` as writable:
+   ```bash
+   adb root
+   adb remount
+   adb pull /system/vendor/firmware/wlan/prima/WCNSS_qcom_cfg.ini WCNSS_qcom_cfg.ini.bak
+   ```
+2. Update `BandCapability`, `gEnableBmps`, and `gEnableImps`:
+   ```bash
+   adb shell svc wifi disable
+   adb shell "sed -i -e 's/^BandCapability=.*/BandCapability=1/' -e 's/^gEnableBmps=.*/gEnableBmps=0/' -e 's/^gEnableImps=.*/gEnableImps=0/' /system/vendor/firmware/wlan/prima/WCNSS_qcom_cfg.ini"
+   adb shell svc wifi enable
+   ```
+3. Verify the active config and connection (`Frequency: 24xx MHz`):
+   ```bash
+   adb shell "grep -E '^(BandCapability|gEnableBmps|gEnableImps)=' /system/vendor/firmware/wlan/prima/WCNSS_qcom_cfg.ini"
+   adb shell "dumpsys wifi | grep -m 1 'mWifiInfo SSID:'"
+   ```
+   *(To restore 5GHz later, push back `WCNSS_qcom_cfg.ini.bak` with `adb root && adb remount && adb push WCNSS_qcom_cfg.ini.bak /system/vendor/firmware/wlan/prima/WCNSS_qcom_cfg.ini`.)*
+
+### Solution B (Per-Network Only, No `/vendor` Edit): Lock BSSID in `WifiConfigStore.xml`
+If you only want to pin one specific saved network to its 2.4GHz BSSID while keeping 5GHz enabled for other locations (note: some routers using 802.11v WNM band steering may still override this at the driver layer — use Solution A if disconnects persist):
+
+1. Find the **2.4GHz BSSID** (MAC address, `Frequency: 24xx MHz`) while connected:
    ```bash
    adb shell "dumpsys wifi | grep -m 1 'mWifiInfo SSID:'"
    ```
@@ -131,7 +154,7 @@ If you cannot split 2.4GHz and 5GHz into separate SSIDs on your router, lock the
    adb shell restorecon /data/misc/wifi/WifiConfigStore.xml
    adb reboot
    ```
-3. After reboot, turn Wi-Fi back on and verify the lock is active:
+3. After reboot, turn Wi-Fi back on and verify the lock:
    ```bash
    adb shell "dumpsys wifi | grep -E 'mWifiInfo SSID:|ID: 0 SSID:' | head -n 5"
    ```
@@ -190,10 +213,12 @@ The [`scripts/`](./scripts/) folder contains ready-to-run ADB scripts (requires 
 | [`scripts/fix-meta-video-permanent.sh`](./scripts/fix-meta-video-permanent.sh) | Linux / macOS | Back up `build.prop`, permanently set `debug.stagefright.ccodec=0`, and reboot |
 | [`scripts/optimize-tb8703.bat`](./scripts/optimize-tb8703.bat) | Windows | Apply safe debloat, Airplane Mode Wi-Fi, Faster Deep Doze, cache trim & ART compile |
 | [`scripts/optimize-tb8703.sh`](./scripts/optimize-tb8703.sh) | Linux / macOS | Apply safe debloat, Airplane Mode Wi-Fi, Faster Deep Doze, cache trim & ART compile |
+| [`scripts/fix-wifi-24ghz.bat`](./scripts/fix-wifi-24ghz.bat) | Windows | Back up `WCNSS_qcom_cfg.ini`, lock Wi-Fi to 2.4GHz (`BandCapability=1`), and disable BMPS/IMPS |
+| [`scripts/fix-wifi-24ghz.sh`](./scripts/fix-wifi-24ghz.sh) | Linux / macOS | Back up `WCNSS_qcom_cfg.ini`, lock Wi-Fi to 2.4GHz (`BandCapability=1`), and disable BMPS/IMPS |
 
 ---
 
 ## Post-Fix Notes
 * After finishing, disable **Rooted debugging** in *Developer options* for better security.
-* If you dirty-flash an updated Android 10 ROM later, `/system/build.prop` will be overwritten — simply re-run the Meta video script to re-apply `debug.stagefright.ccodec=0`.
+* If you dirty-flash an updated Android 10 ROM later, `/system/build.prop` and `/system/vendor/firmware/wlan/prima/WCNSS_qcom_cfg.ini` will be overwritten — simply re-run the corresponding scripts.
 * Settings applied via `pm disable-user` and `settings put global` persist across reboots until manually reverted or factory reset.
